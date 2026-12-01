@@ -101,6 +101,18 @@ Rules:
 - `dotnet list picadence.sln package --vulnerable --include-transitive` reported
   no vulnerable package in either project, 2026-11-20.
 
+## State files
+
+- Windows refuses to replace a file another process holds open, and sharing on the
+  holder's side does not help. On 2026-12-01, a file opened for reading with
+  `FileShare.ReadWrite | FileShare.Delete` still refused both `MoveFileEx` with
+  `MOVEFILE_REPLACE_EXISTING` and `File.Move(overwrite: true)` with error 5, from the
+  same process and from another one, while `unlink` on that same held file succeeded.
+  So a reader that lets go in microseconds is still enough to lose a write, and the
+  fix belongs to the writer: retry the replace. Three state files were found saying
+  `working` beside a `.tmp` file saying `done`, each written by a different pid, which
+  is that collision losing the last event of a turn.
+
 ## Tray messages
 
 - The icon callback and the panel both act on button *down*: `Native.WM_LBUTTONUP`

@@ -19,7 +19,9 @@ import picadence, {
   wantsNotification,
   wantsTabProgress,
   reduce,
+  replaceWithRetry,
   stateDirectory,
+  writeState,
 } from "./picadence.js";
 
 function run(states, events) {
@@ -605,5 +607,42 @@ test("a clock correction does not move the start it reports", async () => {
       }
     }
     fs.rmSync(localAppData, { recursive: true, force: true });
+  }
+});
+
+test("a write the reader blocks is retried until it lands", () => {
+  // The tray reads the state file every second, and a plain read handle on Windows
+  // forbids replacing the file it holds. The last write of a turn is the one that
+  // says the run finished, so a replace that gives up on the first refusal leaves
+  // a finished session saying "working" until the next turn.
+  const attempts = [];
+  const rename = (temporary, target) => {
+    attempts.push(target);
+    if (attempts.length < 3) {
+      const blocked = new Error("EPERM: operation not permitted, rename");
+      blocked.code = "EPERM";
+      throw blocked;
+    }
+  };
+
+  replaceWithRetry("state.json.1.tmp", "state.json", { rename, pause: () => {} });
+
+  assert.equal(attempts.length, 3);
+});
+
+test("a write that cannot land leaves no temporary file behind", () => {
+  // A temporary file that never lands is a leftover nobody reads, and one was found
+  // beside a state file that stayed "working" for an hour.
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "picadence-write-"));
+  try {
+    // A directory in the way of the target is a replace that can never work.
+    fs.mkdirSync(path.join(directory, "blocked.json"));
+
+    assert.throws(() => writeState(directory, "blocked.json", { state: "done" }));
+
+    const leftovers = fs.readdirSync(directory).filter((name) => name.endsWith(".tmp"));
+    assert.deepEqual(leftovers, []);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
   }
 });

@@ -276,13 +276,72 @@ export function reduce(previous, event) {
   }
 }
 
+// Windows refuses to replace a file another process is holding open, whatever that
+// holder shares, and it says EPERM. The holder here is the tray, which opens the
+// state file once a second for a few hundred microseconds, so a refusal is a moment.
+const ReplaceRetryCodes = new Set(["EPERM", "EACCES", "EBUSY"]);
+
+// shortcut: a replace still refused after fifty milliseconds is dropped, so a write
+// is lost when something holds the state file longer than that; retry in the
+// background when a lost state write is ever seen again
+/** How many times a refused replace is tried, and how long between tries. */
+export const ReplaceAttempts = 6;
+export const ReplacePauseMilliseconds = 10;
+
+const pauseCell = new Int32Array(new SharedArrayBuffer(4));
+const pauseBetweenReplaces = () => {
+  Atomics.wait(pauseCell, 0, 0, ReplacePauseMilliseconds);
+};
+
+/**
+ * Replaces the target with the temporary file, in one step, retrying a refusal.
+ *
+ * The last write of a turn is the one that says the run finished. A replace that
+ * gave up on the first refusal lost exactly that write, and the session kept
+ * saying "working" until its next turn.
+ */
+export function replaceWithRetry(
+  temporary,
+  target,
+  { rename = fs.renameSync, pause = pauseBetweenReplaces, attempts = ReplaceAttempts } = {},
+) {
+  let refusal;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      rename(temporary, target);
+      return;
+    } catch (error) {
+      if (!ReplaceRetryCodes.has(error?.code)) {
+        throw error;
+      }
+      refusal = error;
+      if (attempt < attempts - 1) {
+        pause();
+      }
+    }
+  }
+
+  throw refusal;
+}
+
 /** Writes the file in one step, so a reader never sees half of it. */
 export function writeState(directory, fileName, payload) {
   fs.mkdirSync(directory, { recursive: true });
   const target = path.join(directory, fileName);
   const temporary = `${target}.${process.pid}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify(payload)}\n`, "utf8");
-  fs.renameSync(temporary, target);
+  try {
+    replaceWithRetry(temporary, target);
+  } catch (error) {
+    // A temporary file that never landed is a leftover nobody reads, and it names
+    // the state that was lost. Remove it and let the next write try again.
+    try {
+      fs.unlinkSync(temporary);
+    } catch {
+      // Nothing to remove is the good case.
+    }
+    throw error;
+  }
 }
 
 export function removeState(directory, fileName) {

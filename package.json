@@ -1,6 +1,6 @@
 {
   "name": "picadence",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "A Windows tray indicator for pi sessions, plus the pi extension that reports them.",
   "pi": {

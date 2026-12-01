@@ -5,6 +5,8 @@ are in `AGENTS.md` under **Versions and changelog**.
 
 ## Unreleased
 
+## picadence-v0.5.1
+
 - The tray stops saying a session is working once its run has finished. A state
   write that Windows refused while the tray was reading the file is now retried, so
   the last word of a turn is no longer the one that gets lost.

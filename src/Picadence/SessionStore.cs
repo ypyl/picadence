@@ -46,11 +46,28 @@ public sealed class SessionStore(string directory, Func<int, DateTime, DateTimeO
         createdUtc <= writtenUtc.AddSeconds(2);
 
     /// <summary>
-    /// True when the kernel's start time is the one the file claims. Two clocks write
-    /// these, so they agree to within a couple of seconds rather than exactly.
+    /// How far the start time the file records may sit from the kernel's own, and still
+    /// be the same process.
+    /// </summary>
+    /// <remarks>
+    /// The kernel's creation time is exact. The file's comes from a wall clock the
+    /// extension reads beside a monotonic uptime, and Windows sets that wall clock back
+    /// every time the machine wakes, so a session that begins long after its process
+    /// records a start that is seconds away from the truth. This machine accumulated
+    /// 12.8 seconds over seven days of running, across 22 corrections, so a minute holds
+    /// a week with room to spare and still cannot hold a process id handed to someone
+    /// else: that process starts after the dead one ended, hours away from its start.
+    /// </remarks>
+    // shortcut: a clock corrected by more than this minute while a pi process runs,
+    // widen it when such a machine is ever seen still hiding a live session
+    private static readonly TimeSpan StartSlack = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// True when the kernel's start time is the one the file claims, within the distance a
+    /// corrected wall clock can put between them.
     /// </summary>
     public static bool StartedTogether(DateTime createdUtc, DateTime claimedUtc) =>
-        (createdUtc - claimedUtc).Duration() <= TimeSpan.FromSeconds(2);
+        (createdUtc - claimedUtc).Duration() <= StartSlack;
 
     public IReadOnlyList<AgentSession> ReadAll()
     {

@@ -195,13 +195,29 @@ public class StartedTogetherTests
     [InlineData(0.0, true)]
     [InlineData(1.5, true)]
     [InlineData(-1.5, true)]
-    [InlineData(30.0, false)]
-    [InlineData(-30.0, false)]
+    [InlineData(-13.0, true)]
+    [InlineData(-59.0, true)]
+    [InlineData(59.0, true)]
+    [InlineData(61.0, false)]
+    [InlineData(-61.0, false)]
+    [InlineData(3600.0, false)]
     public void The_start_time_in_the_file_has_to_be_the_processs_own(double offsetSeconds, bool expected)
     {
-        // Two clocks write these: the extension derives it from uptime, the kernel
-        // reports it exactly. A couple of seconds apart is the same process.
+        // The kernel's value is exact; the file's comes from a wall clock Windows moves
+        // while the process runs, so the window has to hold a correction and not just the
+        // disagreement of two clocks.
         Assert.Equal(expected, SessionStore.StartedTogether(Started.AddSeconds(offsetSeconds), Started));
+    }
+
+    [Fact(DisplayName = "a corrected clock does not make it another process")]
+    public void A_corrected_clock_does_not_make_it_another_process()
+    {
+        // On 2026-12-05 three live sessions vanished from the tray: each had started its
+        // current session after the machine woke from standby often enough to have the
+        // clock corrected 5, 9 and 13 seconds away from the recorded start. The pid was
+        // the same process the whole time.
+        Assert.True(SessionStore.StartedTogether(Started, Started.AddSeconds(-13)));
+        Assert.False(SessionStore.StartedTogether(Started, Started.AddHours(-6)));
     }
 
     [Fact(DisplayName = "a file that names a different start is not this session")]

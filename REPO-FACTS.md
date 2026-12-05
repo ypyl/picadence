@@ -17,9 +17,9 @@ Rules:
 
 - `dotnet build picadence.sln -c Release` finished in 4 s with 0 warnings and 0
   errors, on this machine, 2026-11-20.
-- `dotnet test picadence.sln -c Release` reported 193 passed, 0 failed, and
-  `node --test extensions/picadence.test.mjs` 28 passed, on 2026-11-25 (114 and
-  13 on 2026-11-21).
+- `dotnet test picadence.sln -c Release` reported 198 passed, 0 failed, and
+  `node --test extensions/picadence.test.mjs` 30 passed, on 2026-12-05 (193 and 28
+  on 2026-11-25, 114 and 13 on 2026-11-21).
 - `dotnet run --project src/Picadence -c Release` started the tray and the child
   process stayed alive past 6 s, 2026-11-20. It runs the JIT build, so it costs
   about 19 MB; the AOT publish is the build a user runs.
@@ -73,7 +73,23 @@ Rules:
   "it started before the file" accepted it. `QueryFullProcessImageNameW` on the same
   handle failed with 31, so nothing outside could say what it was. The file now
   carries `startedAt`, derived by the extension from `process.uptime()`, and the tray
-  matches it against the kernel's creation time within two seconds.
+  matches it against the kernel's creation time, within a minute since 2026-12-05.
+- The two seconds that window used to allow were too tight, and a live session paid
+  for it. On 2026-12-05 three of eight open pi tabs were missing from the panel and
+  the indicator (`temp-folder-ai`, `folio`, `yauhenpylgithubio`) while their tabs
+  still carried the extension's marks, which are set right after the state file is
+  written: so each file had existed and then went. Windows sets the wall clock back
+  every time this machine wakes, and the recorded start comes from that clock beside
+  a monotonic uptime, so a session started long after its process records a start
+  that is now seconds off the kernel's. `Kernel-General` time-change events summed per
+  process: 12.8 s over 22 corrections since 2026-11-28 17:42, 8.8 s over 16 since
+  2026-11-30 18:37, 5.1 s over 10 since 2026-12-02 22:09. The one process of that age
+  that kept its row had begun its session at process start, when the two clocks still
+  agreed. Confirmed from the other side by writing a state file for a live pid with a
+  measured 5.12 s error into `%LOCALAPPDATA%\picadence\agents`: the tray removed it
+  within a second, and the same file with the kernel's own start time stayed. The same
+  probe against the fixed tray stayed. Two confirmations, so this is the reason the
+  window is a minute rather than a name for two clocks disagreeing.
 - A running tray locks the executable it was started from, so a build fails with
   `MSB3027 could not copy ... Picadence.exe` while it runs. Stop the process before
   `dotnet build` or `scripts/verify.sh`; restart it afterwards. Evident every time

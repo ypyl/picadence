@@ -5,6 +5,10 @@ are in `AGENTS.md` under **Versions and changelog**.
 
 ## Unreleased
 
+- A session that was started in a pi tab older than the last clock correction no
+  longer disappears from the tray. Windows sets the clock back on every wake, and the
+  tray read that drift as a different process.
+
 ## picadence-v0.5.1
 
 - The tray stops saying a session is working once its run has finished. A state
